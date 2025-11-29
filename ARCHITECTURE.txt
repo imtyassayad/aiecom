@@ -1,0 +1,124 @@
+```
+AI Provider Architecture
+========================
+
+┌─────────────────────────────────────────────────────────────┐
+│                     Your Application                         │
+├─────────────────────────────────────────────────────────────┤
+│                                                               │
+│  ┌──────────────────┐        ┌──────────────────┐           │
+│  │StandaloneEcomAgent        │   LaraAgent      │           │
+│  │                  │        │                  │           │
+│  │ for($key, $prov) │        │ __construct()    │           │
+│  │ respond($msg)    │        │ send($msg)       │           │
+│  └────────┬─────────┘        └────────┬─────────┘           │
+│           │                           │                      │
+│           └───────────┬───────────────┘                      │
+│                       │                                      │
+│                       ▼                                      │
+│           ┌───────────────────────┐                          │
+│           │   DriverFactory       │                          │
+│           │                       │                          │
+│           │  create($provider)    │◄─── Reads AI_PROVIDER   │
+│           │                       │     from .env            │
+│           └───────────┬───────────┘                          │
+│                       │                                      │
+│           ┌───────────┴───────────┐                          │
+│           │                       │                          │
+│           ▼                       ▼                          │
+│  ┌────────────────┐      ┌────────────────┐                 │
+│  │ CustomOllama   │      │  OpenAIDriver  │                 │
+│  │    Driver      │      │                │                 │
+│  │                │      │                │                 │
+│  │ sendMessage()  │      │ sendMessage()  │                 │
+│  └────────┬───────┘      └────────┬───────┘                 │
+│           │                       │                          │
+└───────────┼───────────────────────┼──────────────────────────┘
+            │                       │
+            │                       │
+            ▼                       ▼
+   ┌────────────────┐      ┌────────────────┐
+   │     Ollama     │      │    OpenAI      │
+   │     Server     │      │      API       │
+   │  (localhost)   │      │   (cloud)      │
+   │                │      │                │
+   │   Port 11434   │      │  api.openai    │
+   │                │      │     .com       │
+   └────────────────┘      └────────────────┘
+        ▲                          ▲
+        │                          │
+        │                          │
+   ┌────┴─────┐             ┌──────┴──────┐
+   │ hermes3  │             │ gpt-4o-mini │
+   │  model   │             │   model     │
+   └──────────┘             └─────────────┘
+
+
+Configuration Flow
+==================
+
+.env file
+─────────
+AI_PROVIDER=ollama|openai ←──┐
+OLLAMA_MODEL=hermes3:latest  │
+OPENAI_MODEL=gpt-4o-mini     │
+OPENAI_API_KEY=sk-xxx        │
+                             │
+                             │ Reads
+                             │
+                    ┌────────┴────────┐
+                    │ DriverFactory   │
+                    │                 │
+                    │ Selects driver  │
+                    │ based on config │
+                    └─────────────────┘
+
+
+Helper Utilities
+================
+
+┌─────────────────────────────────────────────────┐
+│           ProviderHelper Class                  │
+├─────────────────────────────────────────────────┤
+│ • getDefaultProvider()                          │
+│ • checkProviderConfiguration($provider)         │
+│ • getProviderConfig($provider)                  │
+│ • getProvidersStatus()                          │
+│ • validateProvider($provider)                   │
+└─────────────────────────────────────────────────┘
+                     ▲
+                     │ Used by
+        ┌────────────┴────────────┐
+        │                         │
+        ▼                         ▼
+┌──────────────┐         ┌──────────────────┐
+│ CLI Command  │         │  API Controller  │
+│              │         │                  │
+│ ai:provider  │         │ /api/ai/providers│
+│   status     │         │       /status    │
+│   test       │         │       /test      │
+│   list       │         │       /{name}    │
+└──────────────┘         └──────────────────┘
+
+
+Usage Patterns
+==============
+
+Pattern 1: Default from .env
+──────────────────────────────
+$agent = StandaloneEcomAgent::for();
+         └──► Uses AI_PROVIDER from .env
+
+
+Pattern 2: Explicit Provider
+──────────────────────────────
+$agent = StandaloneEcomAgent::for('session-id', 'openai');
+                                                   └──► Direct selection
+
+
+Pattern 3: Dynamic Selection
+──────────────────────────────
+$provider = $user->preference ?? env('AI_PROVIDER');
+$agent = StandaloneEcomAgent::for('session-id', $provider);
+         └──► Choose based on user preference or config
+```
